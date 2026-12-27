@@ -60,8 +60,9 @@ function evalMember(m, i, slots, ctx) {
       const mode = ctx.branch?.[s.key] ?? 'high';
       const lo = Math.min(s.low, s.high);
       const hi = Math.max(s.low, s.high);
-      const value = mode === 'low' ? lo : hi;
-      const min = mode === 'range' ? lo : value;
+      // レンジ選択時の採用値は低い側（表示はレンジを主にする）
+      const value = mode === 'high' ? hi : lo;
+      const min = value;
       return { value, min, max: mode === 'range' ? hi : value, review: false, maxValue, notes: [`全体設定：${mode}（${lo}〜${hi}%）`], mode };
     }
     case 'life': {
@@ -132,13 +133,15 @@ export function computeTeam(members, ctxIn = {}) {
   const isRange = lo.effective !== hi.effective;
   return {
     members: evals, ...result,
-    range: isRange ? { lo, hi } : null,
+    range: isRange ? { lo, hi, text: `${lo.effective}〜${hi.effective}%` } : null,
+    // 主表示用。レンジがあればレンジそのもの、なければ単一値
+    display: isRange ? `${lo.effective}〜${hi.effective}%` : `${result.effective}%`,
     review: evals.some((e) => e && e.review),
   };
 }
 
 const BRANCH_OPTIONS = {
-  judge: ['GOOD以下なし', 'GOOD以下あり'],
+  judgment: ['GOOD以下なし', 'GOOD以下あり'],
 };
 
 /** 全体条件パネルに出す項目。該当スキル持ちがいなければ空。手動上書き中のカードは対象外。 */

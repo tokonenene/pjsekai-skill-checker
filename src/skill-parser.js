@@ -105,7 +105,31 @@ export function parseSkill(rawText) {
     return { type: 'unit', base, unit, per, all, cap, review: false };
   }
 
-  // 判定・PERFECT等の分岐型は文面サンプル未確定のため未対応（要確認）
+  // 判定強化（「BAD以上がPERFECTになり」）は分岐ではない。スコア部分だけ単純型として読む。
+  // 秒数（7秒間など）をスコアUP%と取り違えないよう、%UP表記からのみ値を取る。
+  if (/PERFECTにな/.test(t) && !/のとき?のみ|PERFECTのみ/.test(t)) {
+    const v = num(first(t, /(\d+)%UP/) ?? first(t, /スコ?ア?が(\d+)%/));
+    if (v == null) return unknown(rawText, 'スコアUP値が読めません');
+    return { type: 'simple', value: v, review: false };
+  }
+
+  // 判定分岐: 「スコアがL%UP、GOOD以下を出すまではスコアがH%UP」
+  if (/GOOD以下/.test(t)) {
+    const ups = [...t.matchAll(/(\d+)%?UP/g)].map((m) => Number(m[1]));
+    if (ups.length >= 2) {
+      return { type: 'branch', key: 'judgment', label: '判定', low: ups[0], high: ups[1], review: false };
+    }
+    return unknown(rawText, '判定分岐の数値が読めません');
+  }
+
+  // PERFECTのみ: 条件を満たさない側は0%。ライフ回復等が前置されても、スコアUP部分だけを読む。
+  if (/PERFECT.{0,3}(?:のとき?|時)のみ|PERFECTのみ/.test(t)) {
+    const after = t.split(/PERFECT/)[1] ?? '';
+    const v = num(first(after, /(\d+)%?UP/));
+    if (v == null) return unknown(rawText, 'PERFECT分岐の数値が読めません');
+    return { type: 'branch', key: 'perfect', label: 'PERFECT', low: 0, high: v, review: false };
+  }
+
   if (/(判定|PERFECT|GREAT|GOOD|BAD|MISS|更に|毎に|によ)/.test(t)) {
     return unknown(rawText, '未対応または復元できない条件が含まれます');
   }

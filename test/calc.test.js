@@ -121,16 +121,16 @@ test('ライフ回復スキルはライフ条件型ではない', () => {
 });
 
 test('判定分岐 + ライフ分岐 + 固定: 全体条件に追従', () => {
-  const branch = (v) => ({ skill: { type: 'branch', key: 'judge', low: v[0], high: v[1] } });
+  const branch = (v) => ({ skill: { type: 'branch', key: 'judgment', low: v[0], high: v[1] } });
   const life = { skill: parseSkill(LIFE_TEXT) };
   const team = [branch([90, 140]), branch([90, 140]), life, simple(100), simple(80)];
   const high = eff(team);
   assert.equal(high.effective, 140 + (140 + 140 + 100 + 80) * 0.2);
-  const low = eff(team, { branch: { judge: 'low' } });
+  const low = eff(team, { branch: { judgment: 'low' } });
   assert.equal(low.effective, 90 + (90 + 140 + 100 + 80) * 0.2);
   const lowLife = eff(team, { life: 799 });
   assert.equal(lowLife.members[2].value, 90);
-  const range = eff(team, { branch: { judge: 'range' } });
+  const range = eff(team, { branch: { judgment: 'range' } });
   assert.ok(range.range);
   assert.equal(range.range.lo.effective, low.effective);
   assert.equal(range.range.hi.effective, high.effective);
@@ -140,9 +140,9 @@ test('判定分岐 + ライフ分岐 + 固定: 全体条件に追従', () => {
 
 test('分岐持ちがいない編成では全体条件なし / 手動上書き優先', () => {
   assert.equal(collectGlobals([simple(100), simple(90)]).any, false);
-  const b = { skill: { type: 'branch', key: 'judge', low: 90, high: 140 }, override: 120 };
+  const b = { skill: { type: 'branch', key: 'judgment', low: 90, high: 140 }, override: 120 };
   assert.equal(collectGlobals([b]).any, false);
-  assert.equal(eff([b], { branch: { judge: 'low' } }).effective, 120);
+  assert.equal(eff([b], { branch: { judgment: 'low' } }).effective, 120);
 });
 
 test('未設定ユニットはレンジ+要確認（オリジナルと決めつけない）', () => {
@@ -154,4 +154,42 @@ test('未設定ユニットはレンジ+要確認（オリジナルと決めつ�
 
 test('単純型パース', () => {
   assert.deepEqual(parseSkill('5秒間 スコアが120%UP'), { type: 'simple', value: 120, review: false });
+});
+
+test('判定分岐パース: GOOD以下なし/あり', () => {
+  const s = parseSkill('5秒間 スコアが90%UP、GOOD以下を出すまではスコアが140%UPする');
+  assert.deepEqual(s, { type: 'branch', key: 'judgment', label: '判定', low: 90, high: 140, review: false });
+});
+
+test('PERFECTのみ: 満たさない側は0%', () => {
+  const s = parseSkill('5秒間 PERFECTのときのみスコアが130%UPする');
+  assert.deepEqual([s.type, s.key, s.low, s.high], ['branch', 'perfect', 0, 130]);
+});
+
+test('バースデー: ライフ回復を無視してPERFECT分岐', () => {
+  const s = parseSkill('ライフが850回復し、5秒間 PERFECTのときのみスコアが80%UPする');
+  assert.deepEqual([s.type, s.key, s.low, s.high], ['branch', 'perfect', 0, 80]);
+});
+
+test('判定強化は分岐ではなく単純型（秒数を取り違えない）', () => {
+  const s = parseSkill('7秒間 BAD以上がPERFECTになり、5秒間 スコアが100%UPする');
+  assert.deepEqual(s, { type: 'simple', value: 100, review: false });
+});
+
+test('判定とPERFECTは別keyで全体条件に出る', () => {
+  const j = { skill: parseSkill('5秒間 スコアが90%UP、GOOD以下を出すまではスコアが140%UPする') };
+  const p = { skill: parseSkill('5秒間 PERFECTのときのみスコアが130%UPする') };
+  const g = collectGlobals([j, p]);
+  assert.deepEqual(g.branches.map((b) => b.key), ['judgment', 'perfect']);
+  assert.equal(g.branches[1].high, '条件を満たす');
+  const r = eff([j, p], { branch: { perfect: 'low' } });
+  assert.equal(r.members[1].value, 0);
+  assert.equal(r.members[0].value, 140);
+});
+
+test('レンジ選択時はレンジそのものを主表示する', () => {
+  const j = { skill: parseSkill('5秒間 スコアが90%UP、GOOD以下を出すまではスコアが140%UPする') };
+  const r = eff([j], { branch: { judgment: 'range' } });
+  assert.equal(r.display, '90〜140%');
+  assert.equal(eff([j]).display, '140%');
 });
