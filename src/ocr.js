@@ -1,8 +1,9 @@
 // ブラウザ内OCR（DOM依存）。画像はどこへも送らない・保存しない。
 // Tesseract.js は初回利用時にCDNから遅延読み込みする。
-import { REGIONS, detectMarkColor, cyanPixels, fuzzyIncludes, decideUnit } from './unit-detect.js';
+import { REGIONS, fuzzyIncludes, decideUnit } from './unit-detect.js';
 import { matchCharacter } from './characters.js';
 import { parseSkill } from './skill-parser.js';
+import { preprocessRgba, SKILL_VARIANTS, analyzePillPixels } from './image-prep.js';
 
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
 let workerPromise = null;
@@ -24,22 +25,19 @@ async function getWorker() {
   return workerPromise;
 }
 
-/** 比率領域を切り出して拡大したcanvasを返す。binarize=trueで二値化。 */
-export function cropToCanvas(img, region, { scale = 2, binarize = false } = {}) {
+/** 比率領域を切り出して拡大したcanvasを返す。mode は image-prep.js の前処理。 */
+export function cropToCanvas(img, region, { scale = 2, mode = 'normal' } = {}) {
   const w = img.naturalWidth ?? img.width; const h = img.naturalHeight ?? img.height;
   const sx = region.x0 * w; const sy = region.y0 * h;
   const sw = (region.x1 - region.x0) * w; const sh = (region.y1 - region.y0) * h;
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(sw * scale)); c.height = Math.max(1, Math.round(sh * scale));
   const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  if (binarize) {
+  if (mode !== 'normal') {
     const d = ctx.getImageData(0, 0, c.width, c.height);
-    for (let i = 0; i < d.data.length; i += 4) {
-      const y = 0.299 * d.data[i] + 0.587 * d.data[i + 1] + 0.114 * d.data[i + 2];
-      const v = y > 150 ? 255 : 0;
-      d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-    }
+    d.data.set(preprocessRgba(d.data, mode));
     ctx.putImageData(d, 0, 0);
   }
   return c;
@@ -52,16 +50,23 @@ async function recognize(canvas, { psm = 6 } = {}) {
   return data.text ?? '';
 }
 
-/** スキル説明欄: 右下領域 → 右パネル → 全体 の順にフォールバック。型判定できた時点で採用。 */
+/**
+ * スキル説明欄: まず切り出し領域を複数前処理（二値化反転・反転・通常・拡大率違い）で試し、
+ * 型判定できたものを採用。全部失敗した場合のみ右パネル→全体（文字化けしやすい）にフォールバック。
+ */
 export async function readSkill(img, onProgress = () => {}) {
-  const order = ['skill', 'rightPanel', 'whole'];
   let last = { text: '', skill: null, region: null };
-  for (const name of order) {
-    onProgress(`スキル文を読み取り中（${name}）`);
-    const text = await recognize(cropToCanvas(img, REGIONS[name]), { psm: 6 });
-    const skill = parseSkill(text);
-    last = { text, skill, region: name };
-    if (skill.type !== 'unknown') return last;
+  const tryRead = async (name, opts, label) => {
+    onProgress(`スキル文を読み取り中（${label}）`);
+    const text = await recognize(cropToCanvas(img, REGIONS[name], opts), { psm: 6 });
+    last = { text, skill: parseSkill(text), region: name, variant: opts };
+    return last.skill.type !== 'unknown';
+  };
+  for (const v of SKILL_VARIANTS) if (await tryRead('skill', v, `skill ${v.mode}×${v.scale}`)) return last;
+  for (const name of ['rightPanel', 'whole']) {
+    for (const v of [{ scale: 3, mode: 'binary-invert' }, { scale: 2, mode: 'normal' }]) {
+      if (await tryRead(name, v, `${name} ${v.mode}`)) return last;
+    }
   }
   return last; // 失敗: 呼び出し側で手修正入力を出す
 }
@@ -71,21 +76,20 @@ export async function readCharacter(img) {
   return { text, character: matchCharacter(text) };
 }
 
-/** ピル: 文字OCR（通常＋二値化、単一行）＋マーク色＋シアン塊 */
+/** ピル: 文字OCR（通常＋二値化、単一行）＋マーク色（右端）＋シアン（左側） */
 export async function readPill(img) {
   const normal = cropToCanvas(img, REGIONS.pill, { scale: 4 });
-  const bin = cropToCanvas(img, REGIONS.pill, { scale: 4, binarize: true });
+  const bin = cropToCanvas(img, REGIONS.pill, { scale: 4, mode: 'binary' });
   const texts = [await recognize(normal, { psm: 7 }), await recognize(bin, { psm: 7 })];
   const px = normal.getContext('2d').getImageData(0, 0, normal.width, normal.height).data;
-  const mark = detectMarkColor(px);
-  const cyan = cyanPixels(px) > px.length / 4 * 0.01;
+  const a = analyzePillPixels(px, normal.width, normal.height);
   return {
     texts,
     pill: {
-      markUnit: mark.unit,
+      markUnit: a.markUnit,
       subunitText: texts.some((t) => fuzzyIncludes(t, 'サブユニット', 2)),
       originalText: texts.some((t) => fuzzyIncludes(t, 'オリジナル', 1)),
-      cyan,
+      cyan: a.cyan,
     },
   };
 }
