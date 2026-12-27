@@ -6,7 +6,7 @@
 
 - [x] 計算ロジック・スキル文パーサ（`src/calc.js`, `src/skill-parser.js`）とユニットテスト
 - [x] 条件分岐型（判定／PERFECT）のパーサ対応
-- [ ] OCR・ユニット判定
+- [x] OCR・キャラ/ユニット判定（`src/ocr.js`, `src/characters.js`, `src/unit-detect.js`。判定ロジックはテスト済み、ブラウザOCR本体は実画像での検証が未了）
 - [ ] UI（静的ページ）
 
 ## テスト
