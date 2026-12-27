@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>プロセカ スキル実効値チェッカー</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="result" id="result" aria-live="polite">
+  <div class="eff"><span class="eff-num" id="effNum">0%</span><span class="eff-label">実効値</span></div>
+  <div class="sub">
+    <div>内部値 <b id="internal">0</b></div>
+    <div>発動時 <b id="mult">1.00</b>倍</div>
+  </div>
+  <button type="button" class="btn small" id="recalc">再計算</button>
+  <div class="flash" id="flash" hidden></div>
+</header>
+
+<main>
+  <div class="warn" id="teamWarn" hidden></div>
+  <details class="fold" id="formula">
+    <summary>計算式</summary>
+    <p>実効値% = 先頭のスコアUP% ＋ 他4人のスコアUP%合計 × 0.2<br>
+    内部値 = 5人のスコアUP%合計<br>発動時倍率 = 1 ＋ 実効値 ÷ 100<br>
+    例: 先頭150、他130/120/100/80 → 実効値236%、内部値580、3.36倍</p>
+  </details>
+
+  <div class="upload">
+    <label class="btn primary">スクショを選ぶ（最大5枚）
+      <input type="file" id="multiFile" accept="image/*" multiple hidden>
+    </label>
+    <button type="button" class="btn" id="clearAll">全部クリア</button>
+    <button type="button" class="btn" id="helpBtn">使い方</button>
+  </div>
+  <details class="fold" id="help">
+    <summary>使い方</summary>
+    <ul>
+      <li>メンバー詳細のスクリーンショットを選ぶ・ドラッグ&amp;ドロップ・貼り付け（Ctrl/⌘+V）できます。</li>
+      <li>読み取りはすべてブラウザ内で行い、画像は送信も保存もされません（OCRライブラリのみCDNから読み込みます）。</li>
+      <li>先頭（1位）のカードが先頭スキルです。「先頭に」で入れ替えられます。</li>
+      <li>ユニットが「要確認」のときは自分で選んでください。スコアUP欄に直接入力すると手動上書きになります。</li>
+    </ul>
+  </details>
+
+  <section class="globals" id="globals" hidden></section>
+  <section id="cards"></section>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
