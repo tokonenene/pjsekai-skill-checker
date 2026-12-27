@@ -1,0 +1,10 @@
+{
+  "name": "pjsekai-skill-checker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "プロセカ スキル実効値チェッカー（静的Webページ）",
+  "scripts": {
+    "test": "node --test"
+  }
+}
