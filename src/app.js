@@ -2,6 +2,7 @@
 import { UNITS, UNIT_IDS } from './units.js';
 import { parseSkill } from './skill-parser.js';
 import { computeTeam, collectGlobals, sanitizeLife } from './calc.js';
+import { ProgressTracker, STEPS, STAGE_STEP, STAGE_LABEL, fmtElapsed, waitText } from './progress.js';
 import { emptySlot, emptySlots, swapToLeader, freeIndexes, toMembers, parseOverride, fmtRange } from './state.js';
 
 const $ = (id) => document.getElementById(id);
@@ -132,6 +133,8 @@ function buildCard(i) {
   });
 
   c.status = el('div', { className: 'status' });
+  c.steps = el('div', { className: 'steps' });
+  c.steps.hidden = true;
   c.warn = el('div', { className: 'cardwarn' });
 
   c.breakdown = el('div');
@@ -146,7 +149,7 @@ function buildCard(i) {
   c.dRaw = el('details', { className: 'fold' }, el('summary', { textContent: 'スキル文・OCR生テキスト' }), c.ta, c.reparse, c.rawPre);
   c.mini = el('div', { className: 'mini' }, c.dBreak, c.dReason, c.dRaw);
 
-  c.root.append(c.row1, c.row2, c.chips, c.status, c.warn, c.mini);
+  c.root.append(c.row1, c.row2, c.chips, c.steps, c.status, c.warn, c.mini);
   // D&D
   c.root.addEventListener('dragover', (e) => { e.preventDefault(); c.root.classList.add('drag'); });
   c.root.addEventListener('dragleave', () => c.root.classList.remove('drag'));
@@ -194,7 +197,9 @@ function updateCard(i, ev, globals) {
   });
 
   c.status.className = 'status' + (s.status === 'fail' ? ' err' : '');
-  c.status.textContent = s.status === 'busy' ? `読み取り中… ${s.progress}` : s.status === 'fail' ? `読み取り失敗：${s.error}（スキル文を手修正するか、スコアUPを直接入力してください）` : '';
+  c.img.classList.toggle('busy', s.status === 'busy' || s.status === 'queued');
+  updateBusyCard(i, Date.now());
+  c.status.textContent = s.status === 'fail' ? `読み取り失敗：${s.error}（スキル文を手修正するか、スコアUPを直接入力してください）` : '';
   c.status.hidden = !c.status.textContent;
 
   const msgs = [];
@@ -236,29 +241,114 @@ function assignFiles(files, startAt = null) {
   if (startAt == null && files.length > free.length) alert('枠が足りないため、先頭から' + free.length + '枚だけ読み込みました。');
 }
 
-async function loadImage(i, file) {
+// 読み取りは1枚ずつキューで処理する（バーはキュー全体で1本）。
+const queue = [];
+let running = null; // { token }
+let totalJobs = 0; let doneJobs = 0; let batchStart = 0; let ticker = null;
+const tracker = new ProgressTracker();
+const slotOf = (token) => slots.findIndex((x) => x.imgUrl === token);
+
+function loadImage(i, file) {
   if (slots[i].imgUrl) URL.revokeObjectURL(slots[i].imgUrl);
   const url = URL.createObjectURL(file);
-  slots[i] = { ...emptySlot(), name: slots[i].name, imgUrl: url, status: 'busy', progress: '準備中' };
+  slots[i] = { ...emptySlot(), name: slots[i].name, imgUrl: url, status: 'queued', queuedAt: Date.now(), job: null };
+  if (totalJobs === doneJobs && !running) { totalJobs = 0; doneJobs = 0; batchStart = Date.now(); tracker.reset(); }
+  totalJobs += 1;
+  queue.push({ token: url });
   render();
-  const token = url; // 読み取り中に差し替わったら結果を捨てる
+  startTicker(); pump();
+}
+
+function setJob(token, ev) {
+  const i = slotOf(token); if (i < 0) return;
+  const now = Date.now(); const prev = slots[i].job;
+  const same = prev && prev.stage === ev.stage && prev.attempt === ev.attempt;
+  slots[i].job = { ...ev, since: same ? prev.since : now, startedAt: prev?.startedAt ?? now };
+  tick();
+}
+
+async function pump() {
+  if (running) return;
+  while (queue.length) {
+    const job = queue.shift();
+    if (slotOf(job.token) < 0) { doneJobs += 1; continue; } // 待機中にクリア・差し替え
+    running = job;
+    await runJob(job.token);
+    running = null; doneJobs += 1;
+  }
+  tracker.finish(); tick();
+  setTimeout(() => { if (!running && !queue.length) { stopTicker(); updateBar(Date.now()); } }, 700);
+}
+
+async function runJob(token) {
+  const i0 = slotOf(token);
+  slots[i0].status = 'busy';
+  setJob(token, { stage: 'prepare' });
+  render();
   try {
-    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('画像を開けません')); im.src = url; });
+    const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('画像を開けません')); im.src = token; });
     ocrModule ??= await import('./ocr.js');
-    const r = await ocrModule.readScreenshot(img, (p) => { if (slots[i].imgUrl === token) { slots[i].progress = p; render(); } });
-    if (slots[i].imgUrl !== token) return;
+    const r = await ocrModule.readScreenshot(img, (ev) => setJob(token, typeof ev === 'string' ? { stage: 'skill', detail: ev } : ev));
+    const i = slotOf(token); if (i < 0) return; // 読み取り中に差し替わったら結果を捨てる
     const ok = r.skill && r.skill.type !== 'unknown';
     Object.assign(slots[i], {
-      status: ok ? 'done' : 'fail', error: ok ? '' : 'スキル文を判定できませんでした',
+      status: ok ? 'done' : 'fail', error: ok ? '' : 'スキル文を判定できませんでした', job: null,
       rawText: r.rawText, region: r.region, skillText: r.rawText, skill: r.skill,
       unit: r.unit.unit, unitReview: r.unit.review, unitReasons: r.unit.reasons, unitHint: r.unit.hint,
     });
     if (!slots[i].name && r.character) { slots[i].name = r.character.name; cards[i].name.value = r.character.name; }
   } catch (e) {
-    if (slots[i].imgUrl !== token) return;
-    Object.assign(slots[i], { status: 'fail', error: e.message || String(e) });
+    const i = slotOf(token); if (i < 0) return;
+    Object.assign(slots[i], { status: 'fail', error: e.message || String(e), job: null });
   }
   render({ feedback: true });
+}
+
+// ---------- 処理中表示 ----------
+function startTicker() { if (!ticker) ticker = setInterval(tick, 500); }
+function stopTicker() { clearInterval(ticker); ticker = null; }
+
+function tick() {
+  const now = Date.now();
+  updateBar(now);
+  slots.forEach((_, i) => updateBusyCard(i, now));
+}
+
+function updateBar(now) {
+  const bar = $('busybar');
+  const active = !!running || queue.length > 0;
+  if (!active || totalJobs === 0) { bar.hidden = true; return; }
+  const ri = running ? slotOf(running.token) : -1;
+  const job = ri >= 0 ? slots[ri].job : null;
+  const v = tracker.next({ done: doneJobs, total: totalJobs, job, now });
+  bar.hidden = false;
+  $('busyFill').style.width = `${(v * 100).toFixed(1)}%`;
+  const waiting = queue.filter((q) => slotOf(q.token) >= 0).length;
+  let what = '読み取りを準備中';
+  if (job) {
+    what = `枠${ri + 1}：${STAGE_LABEL[job.stage] ?? ''}`;
+    if (job.stage === 'skill' && job.attempts) what += `（${job.attempt}/${job.attempts}）`;
+    what += job.stage === 'prepare' || job.stage === 'finish' ? '' : 'を読み取り中';
+  }
+  $('busyText').textContent = what;
+  $('busyMeta').textContent = `経過 ${fmtElapsed(now - batchStart)}・処理済み${doneJobs}枚・待機${waiting}枚`;
+}
+
+function updateBusyCard(i, now) {
+  const s = slots[i]; const c = cards[i];
+  const live = s.status === 'busy' || s.status === 'queued';
+  c.steps.hidden = !live;
+  if (!live) return;
+  if (s.status === 'queued') {
+    const pos = queue.findIndex((x) => x.token === s.imgUrl);
+    const ahead = (running ? 1 : 0) + queue.slice(0, Math.max(pos, 0)).filter((q) => slotOf(q.token) >= 0).length;
+    c.steps.replaceChildren(el('span', { className: 'wait', textContent: `順番待ち：${waitText(ahead, now - s.queuedAt)}` }));
+    return;
+  }
+  const cur = STAGE_STEP[s.job?.stage ?? 'prepare'];
+  const items = STEPS.map((t, k) => el('span', { className: 'step' + (k < cur ? ' done' : k === cur ? ' cur' : ''), textContent: t }));
+  items.push(el('span', { className: 'elapsed', textContent: fmtElapsed(now - (s.job?.startedAt ?? now)) }));
+  c.steps.replaceChildren(...items);
 }
 
 // ---------- 初期化 ----------

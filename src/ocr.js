@@ -56,8 +56,10 @@ async function recognize(canvas, { psm = 6 } = {}) {
  */
 export async function readSkill(img, onProgress = () => {}) {
   let last = { text: '', skill: null, region: null };
+  const attempts = SKILL_VARIANTS.length + 3; let attempt = 0;
   const tryRead = async (name, opts, label) => {
-    onProgress(`スキル文を読み取り中（${label}）`);
+    attempt += 1;
+    onProgress({ stage: 'skill', detail: label, attempt, attempts });
     const text = await recognize(cropToCanvas(img, REGIONS[name], opts), { psm: 6 });
     last = { text, skill: parseSkill(text), region: name, variant: opts };
     return last.skill.type !== 'unknown';
@@ -94,13 +96,15 @@ export async function readPill(img) {
   };
 }
 
-/** 1枚のスクショ → { skill, character, unit判定 }。失敗しても例外にせず要確認で返す。 */
+/** 1枚のスクショ → onProgress は { stage, detail?, attempt?, attempts? }（stage: skill/char/unit/finish）。
+ *  { skill, character, unit判定 }。失敗しても例外にせず要確認で返す。 */
 export async function readScreenshot(img, onProgress = () => {}) {
   const s = await readSkill(img, onProgress);
-  onProgress('キャラ名を読み取り中');
+  onProgress({ stage: 'char' });
   const c = await readCharacter(img).catch(() => ({ text: '', character: null }));
-  onProgress('ユニットを判定中');
+  onProgress({ stage: 'unit' });
   const p = await readPill(img).catch(() => ({ texts: [], pill: {} }));
+  onProgress({ stage: 'finish' });
   const unit = decideUnit({ character: c.character, pill: p.pill, skillText: s.text });
   return { skill: s.skill, rawText: s.text, region: s.region, character: c.character, charText: c.text, pillTexts: p.texts, unit };
 }
