@@ -52,7 +52,7 @@ async function recognize(canvas, { psm = 6 } = {}) {
 
 /**
  * スキル説明欄: まず切り出し領域を複数前処理（二値化反転・反転・通常・拡大率違い）で試し、
- * 型判定できたものを採用。全部失敗した場合のみ右パネル→全体（文字化けしやすい）にフォールバック。
+ * 型判定できたものを採用。全部失敗した場合のみ右パネルにフォールバック。全体OCRは遅く文字化けしやすいので行わない。
  */
 export async function readSkill(img, onProgress = () => {}) {
   let last = { text: '', skill: null, region: null };
@@ -63,9 +63,9 @@ export async function readSkill(img, onProgress = () => {}) {
     return last.skill.type !== 'unknown';
   };
   for (const v of SKILL_VARIANTS) if (await tryRead('skill', v, `skill ${v.mode}×${v.scale}`)) return last;
-  for (const name of ['rightPanel', 'whole']) {
-    for (const v of [{ scale: 3, mode: 'binary-invert' }, { scale: 2, mode: 'normal' }]) {
-      if (await tryRead(name, v, `${name} ${v.mode}`)) return last;
+  for (const name of ['rightPanel']) {
+    for (const v of [{ scale: 3, mode: 'binary-invert' }, { scale: 3, mode: 'normal' }, { scale: 2, mode: 'normal' }]) {
+      if (await tryRead(name, v, `${name} ${v.mode}×${v.scale}`)) return last;
     }
   }
   return last; // 失敗: 呼び出し側で手修正入力を出す

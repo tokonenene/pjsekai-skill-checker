@@ -65,3 +65,20 @@ test('しきい値は解像度に比例する（拡大しても同じ判定）',
 test('「オリジナル」曖昧一致はサブユニット文字を誤検出しない', () => {
   for (const t of ['サブユニット', 'サブユニット ニーゴ', 'ユニット']) assert.equal(fuzzyIncludes(t, 'オリジナル', 1), false);
 });
+
+test('特定ユニット型: 「毎にスコアが10%UP」形式（実機OCR抜粋）', () => {
+  const s = parseSkill('5秒間 スコアが100%UPする 自身を除き「ワンダーランズxXショウタイム」メンバーを1人編成する毎にスコアが10%UPし、全員一致で更に10%UPする。(最大150%)');
+  assert.equal(s.type, 'unit');
+  assert.equal(s.unit, 'wxs');
+  assert.deepEqual([s.base, s.per, s.all, s.cap], [100, 10, 10, 150]);
+});
+
+test('ブルフェスVS型: 「種類毎にスコアが30%UP」形式', () => {
+  const s = parseSkill('スコアが80%UP。自身と異なるユニットを最大2種類まで、1種類毎にスコアが30%UP(最大140%)');
+  assert.equal(s.type, 'vs');
+  assert.deepEqual([s.base, s.per, s.cap], [80, 30, 140]);
+});
+
+test('スキル欄の前処理候補に通常（無加工）と拡大率違いを含む', () => {
+  for (const scale of [2, 3, 4]) assert.ok(SKILL_VARIANTS.some((v) => v.mode === 'normal' && v.scale === scale));
+});

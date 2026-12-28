@@ -6,7 +6,6 @@ import { normalize } from './skill-parser.js';
 export const REGIONS = {
   skill: { x0: 0.58, y0: 0.52, x1: 0.95, y1: 0.76 },
   rightPanel: { x0: 0.5, y0: 0.3, x1: 1, y1: 0.9 },
-  whole: { x0: 0, y0: 0, x1: 1, y1: 1 },
   charName: { x0: 0, y0: 0, x1: 0.35, y1: 0.16 }, // 左上（目安。実機スクショで要調整）
   pill: { x0: 0.42, y0: 0.2, x1: 0.51, y1: 0.28 },
 };
