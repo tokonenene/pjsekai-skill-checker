@@ -43,6 +43,9 @@ export const SKILL_VARIANTS = [
   { scale: 4, mode: 'binary-invert' },
   { scale: 2, mode: 'binary-invert' },
   { scale: 4, mode: 'binary' },
+  { scale: 2, mode: 'normal' },
+  { scale: 4, mode: 'normal' },
+  { scale: 2, mode: 'gray-invert' },
 ];
 
 /** ピル内の領域（ピル切り出しに対する比率）。シアン音符は左、サブユニットのマークは右端。 */

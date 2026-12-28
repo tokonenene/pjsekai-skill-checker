@@ -64,8 +64,8 @@ export async function readSkill(img, onProgress = () => {}) {
   };
   for (const v of SKILL_VARIANTS) if (await tryRead('skill', v, `skill ${v.mode}×${v.scale}`)) return last;
   for (const name of ['rightPanel', 'whole']) {
-    for (const v of [{ scale: 3, mode: 'binary-invert' }, { scale: 2, mode: 'normal' }]) {
-      if (await tryRead(name, v, `${name} ${v.mode}`)) return last;
+    for (const v of [{ scale: 3, mode: 'binary-invert' }, { scale: 3, mode: 'normal' }, { scale: 2, mode: 'normal' }]) {
+      if (await tryRead(name, v, `${name} ${v.mode}×${v.scale}`)) return last;
     }
   }
   return last; // 失敗: 呼び出し側で手修正入力を出す

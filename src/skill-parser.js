@@ -88,7 +88,7 @@ export function parseSkill(rawText) {
   }
 
   if (isVs(t)) {
-    const per = num(first(t, /1?種類毎に\+?(\d+)/));
+    const per = num(first(t, /種類毎に[^\d]{0,8}?\+?(\d+)/));
     const maxKinds = num(first(t, /最大(\d+)種類/)) ?? 2;
     const cap = lastMax(t);
     if (base == null || per == null || cap == null) return unknown(rawText, 'VS型の数値が読めません');
@@ -98,8 +98,8 @@ export function parseSkill(rawText) {
   if (isUnitDep(t)) {
     const seg = t.split('自身を除')[1] ?? '';
     const unit = findUnit(seg.split('メンバー')[0]);
-    const per = num(first(t, /毎に\+?(\d+)/));
-    const all = num(first(t, /全員一致で更に\+?(\d+)/)) ?? 0;
+    const per = num(first(t, /毎に[^\d]{0,8}?\+?(\d+)/));
+    const all = num(first(t, /全員一致で更に[^\d]{0,8}?\+?(\d+)/)) ?? 0;
     const cap = lastMax(t);
     if (base == null || unit == null || per == null || cap == null) return unknown(rawText, '特定ユニット型の数値/ユニットが読めません');
     return { type: 'unit', base, unit, per, all, cap, review: false };
