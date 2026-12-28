@@ -53,6 +53,17 @@ test('バチャシン: サブユニットはマーク色＋文字で確定', () 
   assert.deepEqual([r.unit, r.review], ['n25', false]);
 });
 
+test('バチャシン: マーク色のみ＋文字なし＋スキル文一致→確定', () => {
+  const r = decideUnit({ character: VS, pill: { markUnit: 'n25', subunitText: false }, skillText: '自身を除き『25時、ナイトコードで。』メンバーを1人編成する毎に+10%' });
+  assert.deepEqual([r.unit, r.review], ['n25', false]);
+  assert.match(r.reasons[0], /サブユニットのマーク色/);
+});
+
+test('バチャシン: マーク色のみ＋スキル文なし→確定', () => {
+  const r = decideUnit({ character: VS, pill: { markUnit: 'wxs', subunitText: false }, skillText: 'スコアが100%UP' });
+  assert.deepEqual([r.unit, r.review], ['wxs', false]);
+});
+
 test('バチャシン: オリジナルは文字とシアンの両方が必要', () => {
   assert.equal(decideUnit({ character: VS, pill: { originalText: true, cyan: true } }).unit, 'virtual');
   const weak = decideUnit({ character: VS, pill: { originalText: true, cyan: false } });
