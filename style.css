@@ -15,10 +15,31 @@ button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 .result {
-  position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line);
+  position: relative; background: #fff; border-bottom: 1px solid var(--line);
   display: flex; align-items: center; gap: 12px; padding: 6px 12px; min-height: 52px;
   padding-top: calc(6px + env(safe-area-inset-top));
 }
+.top { position: sticky; top: 0; z-index: 5; }
+.busybar { background: #f1f5ff; border-bottom: 1px solid var(--line); padding: 4px 12px 0; padding-top: calc(4px + env(safe-area-inset-top)); font-size: 12px; }
+.busy-line { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.busy-meta { color: var(--muted); font-size: 11px; padding: 1px 0 4px 22px; }
+.track { height: 3px; background: #dbe3f3; margin: 0 -12px; }
+.fill { height: 100%; width: 0; background: var(--accent); transition: width 1.2s linear; }
+.spin, .imgbtn.busy::after {
+  width: 14px; height: 14px; border: 2px solid #c7d2ea; border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 2.4s linear infinite; flex: none;
+}
+.imgbtn { position: relative; }
+.imgbtn.busy::after { content: ""; position: absolute; left: 11px; top: 11px; width: 14px; height: 14px; background: rgba(255,255,255,.7); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin, .imgbtn.busy::after { animation: none; } .fill { transition: none; } }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--muted); padding: 2px 0; }
+.step { color: #9aa1ab; }
+.step.done { color: var(--text); }
+.step.cur { color: var(--accent); font-weight: 600; }
+.step + .step::before { content: "›"; margin-right: 8px; color: #c4c9cf; font-weight: 400; }
+.steps .elapsed, .steps .wait { margin-left: auto; }
+.steps .wait { margin-left: 0; }
 .eff { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; line-height: 1.1; }
 .eff-num { font-size: 28px; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .eff-label { font-size: 11px; color: var(--muted); }

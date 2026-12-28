@@ -101,7 +101,6 @@ export function decideUnit({ character = null, pill = {}, skillText = '' } = {})
     if (skillUnit && skillUnit !== 'virtual' && skillUnit !== markUnit) {
       return unsure(`スキル文の対象ユニット（${UNITS[skillUnit].label}）と食い違います`);
     }
-    if (!subunitText) return unsure('マーク色のみで「サブユニット」文字が読めません');
     return { unit: markUnit, review: false, reasons, hint: null };
   }
   if (isOrig) {
