@@ -1,6 +1,6 @@
 // ブラウザ内OCR（DOM依存）。画像はどこへも送らない・保存しない。
 // Tesseract.js は初回利用時にCDNから遅延読み込みする。
-import { REGIONS, fuzzyIncludes, decideUnit } from './unit-detect.js';
+import { REGIONS, CHAR_NAME_BANDS, fuzzyIncludes, decideUnit } from './unit-detect.js';
 import { matchCharacter } from './characters.js';
 import { parseSkill } from './skill-parser.js';
 import { preprocessRgba, SKILL_VARIANTS, analyzePillPixels } from './image-prep.js';
@@ -73,9 +73,18 @@ export async function readSkill(img, onProgress = () => {}) {
   return last; // 失敗: 呼び出し側で手修正入力を出す
 }
 
+/** キャラ名: 縦位置の帯×前処理を順に試し、キャラ名に一致したものを採用。 */
 export async function readCharacter(img) {
-  const text = await recognize(cropToCanvas(img, REGIONS.charName, { scale: 3 }), { psm: 7 });
-  return { text, character: matchCharacter(text) };
+  let text = '';
+  for (const band of CHAR_NAME_BANDS) {
+    for (const v of [{ scale: 3, mode: 'normal' }, { scale: 3, mode: 'binary-invert' }, { scale: 4, mode: 'binary' }]) {
+      const t = await recognize(cropToCanvas(img, band, v), { psm: 7 });
+      const character = matchCharacter(t);
+      if (character) return { text: t, character, band };
+      text ||= t;
+    }
+  }
+  return { text, character: null };
 }
 
 /** ピル: 文字OCR（通常＋二値化、単一行）＋マーク色（右端）＋シアン（左側） */

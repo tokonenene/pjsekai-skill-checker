@@ -1,14 +1,20 @@
 // ユニット／サブユニット判定。画素・文字列を受け取る純関数のみ（UI・DOM非依存）。
 import { UNITS, UNIT_IDS, findUnit } from './units.js';
 import { normalize } from './skill-parser.js';
+import { matchCharacterInSkill } from './characters.js';
 
 /** ピルの位置（画像に対する比率）。横長スクショ(例1179×543)の目安。 */
 export const REGIONS = {
   skill: { x0: 0.58, y0: 0.52, x1: 0.95, y1: 0.76 },
   rightPanel: { x0: 0.5, y0: 0.3, x1: 1, y1: 0.9 },
-  charName: { x0: 0, y0: 0, x1: 0.35, y1: 0.16 }, // 左上（目安。実機スクショで要調整）
+  charName: { x0: 0.03, y0: 0.12, x1: 0.25, y1: 0.24 }, // 左上（代表値。実際は CHAR_NAME_BANDS を順に試す）
   pill: { x0: 0.42, y0: 0.2, x1: 0.51, y1: 0.28 },
 };
+
+/** キャラ名の縦位置の帯。端末のアスペクト比で名前の行の位置が変わるため、複数を順に試す。 */
+export const CHAR_NAME_BANDS = [
+  [0.12, 0.24], [0.08, 0.20], [0.16, 0.28], [0.20, 0.32], [0.24, 0.36], [0.04, 0.16],
+].map(([y0, y1]) => ({ x0: 0.03, y0, x1: 0.25, y1 }));
 
 const SUB_COLORS = UNIT_IDS.filter((id) => id !== 'virtual');
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -85,8 +91,11 @@ export function fuzzyIncludes(text, word, maxDist = 1) {
 export function decideUnit({ character = null, pill = {}, skillText = '' } = {}) {
   const reasons = [];
   const skillUnit = findUnit(normalize(skillText));
+  // キャラ名OCRで決まらなければ、スキル文中のキャラ名（ランク依存型の『桐谷遥』など）で補う。
+  let fromSkill = false;
+  if (!character) { character = matchCharacterInSkill(skillText); fromSkill = !!character; }
   if (character && !character.virtual) {
-    return { unit: character.unit, review: false, reasons: [`キャラ「${character.name}」の所属ユニット`], hint: null };
+    return { unit: character.unit, review: false, reasons: [`${fromSkill ? 'スキル文中のキャラ' : 'キャラ'}「${character.name}」の所属ユニット`], hint: null };
   }
 
   const { markUnit = null, subunitText = false, originalText = false, cyan = false } = pill;
