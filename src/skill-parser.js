@@ -75,8 +75,8 @@ export function parseSkill(rawText) {
 
   if (isLife(t)) {
     const threshold = num(first(t, /(\d+)未満/));
-    const low = num(first(t, /未満なら(\d+)/));
-    const high = num(first(t, /以上なら(\d+)/));
+    const low = num(first(t, /未満なら[^\d]{0,8}?(\d+)/));
+    const high = num(first(t, /以上なら[^\d]{0,8}?(\d+)/));
     const sm = t.match(/(\d+)増加毎に\+?(\d+)/);
     const cap = lastMax(t);
     if (threshold == null || low == null || high == null) return unknown(rawText, 'ライフ条件の式が復元できません');
