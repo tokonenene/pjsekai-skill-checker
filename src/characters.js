@@ -47,3 +47,14 @@ export function matchCharacter(ocrText) {
   if (given.length === 1) return { ...given[0], by: 'given' };
   return null;
 }
+
+/**
+ * スキル文中のキャラ名からキャラを推定（フルネーム／よみ一致のみ。2人以上該当は null）。
+ * 名前OCRが取れない場合のフォールバック。アスペクト比に依存しない。
+ */
+export function matchCharacterInSkill(skillText) {
+  const t = clean(skillText);
+  if (!t) return null;
+  const hit = CHARACTERS.filter((c) => t.includes(clean(c.name)) || t.includes(clean(c.kana)));
+  return hit.length === 1 ? { ...hit[0], by: 'skill' } : null;
+}

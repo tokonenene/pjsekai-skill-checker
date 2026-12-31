@@ -78,3 +78,21 @@ test('信号が食い違う・弱い場合は未設定＋要確認（オリジ�
   const none = decideUnit({ character: VS, pill: {}, skillText: 'スコアが100%UP' });
   assert.deepEqual([none.unit, none.review], [null, true]);
 });
+
+test('キャラ名OCRが空でも、スキル文の「桐谷遥」からモモジャンと判定', () => {
+  const skillText = '5秒間 スコアが110%UP、更に『桐谷遥』のキャラクターランクによって34%UPする（ランク2毎に+1%、現在の合計144%/最大160%）';
+  const r = decideUnit({ character: matchCharacter(''), pill: {}, skillText });
+  assert.equal(r.unit, 'mmj');
+  assert.equal(r.review, false);
+});
+
+test('スキル文のキャラ名が改行で割れても照合できる／無関係な文では判定しない', () => {
+  assert.equal(decideUnit({ skillText: '『桐谷\n遥』のキャラクターランク' }).unit, 'mmj');
+  assert.equal(decideUnit({ skillText: '5秒間 スコアが100%UP' }).review, true);
+});
+
+test('キャラ名の帯は複数の縦位置を持つ', async () => {
+  const { CHAR_NAME_BANDS } = await import('../src/unit-detect.js');
+  assert.ok(CHAR_NAME_BANDS.length >= 4);
+  assert.ok(new Set(CHAR_NAME_BANDS.map((b) => b.y0)).size === CHAR_NAME_BANDS.length);
+});
